@@ -1,0 +1,323 @@
+"""Halloween scare web app: upload a selfie, pick a look, get a scary still back (Qwen-Image-Edit on Comfy Cloud).
+
+Free runs per visitor and promo codes come out of the operator's Comfy Cloud key (COMFY_API_KEY, server side only).
+State (counters, results) lives in HALLOWEEN_DATA; results and uploads are deleted after HALLOWEEN_TTL_MINUTES.
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+import secrets
+import shutil
+import threading
+import time
+import uuid
+from pathlib import Path
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+from . import comfy, workflow
+from .looks import DEFAULT, LOOKS, public
+
+WEB = Path(__file__).parent / "web"
+DATA = Path(os.environ.get("HALLOWEEN_DATA", "./data"))
+FREE_RUNS = int(os.environ.get("HALLOWEEN_FREE_RUNS", "3"))            # per visitor
+FREE_TOTAL = int(os.environ.get("HALLOWEEN_FREE_TOTAL", "400"))        # all visitors together, then promo codes only
+FLOOR_USD = float(os.environ.get("HALLOWEEN_FLOOR_USD", "15"))         # refuse new runs below this Comfy balance
+TTL_S = 60 * int(os.environ.get("HALLOWEEN_TTL_MINUTES", "1440"))
+IP_PER_HOUR = int(os.environ.get("HALLOWEEN_IP_PER_HOUR", "12"))
+PROXY_HOPS = int(os.environ.get("HALLOWEEN_PROXY_HOPS", "0"))
+SITE_URL = os.environ.get("HALLOWEEN_SITE_URL", "").rstrip("/")
+STAMP = os.environ.get("HALLOWEEN_STAMP", "")                          # text burned into the corner of each result
+MAX_UPLOAD = 15 * 1024 * 1024
+COOKIE = "hw_v"
+
+_lock = threading.Lock()
+_jobs: dict[str, dict] = {}
+_ip_hits: dict[str, list[float]] = {}
+_bal = {"t": 0.0, "usd": None}
+
+
+# ---------------------------------------------------------------- state
+
+def _state_file() -> Path:
+    return DATA / "state.json"
+
+
+def _load() -> dict:
+    try:
+        return json.loads(_state_file().read_text())
+    except (OSError, ValueError):
+        return {"free_used": 0, "visitors": {}, "codes": {}, "runs": 0}
+
+
+def _save(st: dict):
+    DATA.mkdir(parents=True, exist_ok=True)
+    tmp = _state_file().with_suffix(".tmp")
+    tmp.write_text(json.dumps(st))
+    tmp.replace(_state_file())
+
+
+def _codes() -> dict[str, int]:
+    """HALLOWEEN_PROMO_CODES="CODE:LIMIT,CODE:LIMIT" (case-insensitive). Removing a code revokes it."""
+    out = {}
+    for part in os.environ.get("HALLOWEEN_PROMO_CODES", "").split(","):
+        if ":" in part:
+            c, n = part.rsplit(":", 1)
+            if c.strip() and n.strip().isdigit():
+                out[c.strip().upper()] = int(n)
+    return out
+
+
+def _h(s: str) -> str:
+    return hashlib.sha256(s.encode()).hexdigest()[:16]
+
+
+def _code_left(code: str, st: dict) -> int | None:
+    lim = _codes().get(code.strip().upper()) if code else None
+    if lim is None:
+        return None
+    return max(0, lim - st["codes"].get(_h(code.strip().upper()), 0))
+
+
+def _client_ip(req: Request) -> str:
+    if PROXY_HOPS:
+        fwd = [p.strip() for p in req.headers.get("x-forwarded-for", "").split(",") if p.strip()]
+        if len(fwd) >= PROXY_HOPS:
+            return fwd[-PROXY_HOPS]
+    return req.client.host if req.client else "?"
+
+
+def _visitor(req: Request) -> str:
+    v = req.cookies.get(COOKIE, "")
+    return v if len(v) == 32 and v.isalnum() else ""
+
+
+def _free_left(st: dict, vis: str, ip: str) -> int:
+    used = max(st["visitors"].get(_h("v" + vis), 0) if vis else 0, st["visitors"].get(_h("ip" + ip), 0))
+    return max(0, min(FREE_RUNS - used, FREE_TOTAL - st["free_used"]))
+
+
+def _balance_ok() -> bool:
+    if time.time() - _bal["t"] > 60:
+        _bal["usd"], _bal["t"] = comfy.balance_usd(), time.time()
+    return _bal["usd"] is None or _bal["usd"] >= FLOOR_USD
+
+
+def _sweep():
+    cutoff = time.time() - TTL_S
+    for d in (DATA / "results", DATA / "uploads"):
+        if d.exists():
+            for f in d.iterdir():
+                if f.stat().st_mtime < cutoff:
+                    f.unlink(missing_ok=True)
+    with _lock:
+        for k in [k for k, j in _jobs.items() if j["created"] < cutoff]:
+            _jobs.pop(k, None)
+
+
+# ---------------------------------------------------------------- images
+
+def _prepare(raw: bytes, dest: Path):
+    try:
+        im = Image.open(io.BytesIO(raw))
+        im = ImageOps.exif_transpose(im).convert("RGB")
+    except Exception:  # noqa: BLE001
+        raise HTTPException(400, "That file isn't a photo we can read. Try a JPG or PNG.")
+    if min(im.size) < 256:
+        raise HTTPException(400, "That photo is too small. Use one at least 256 px wide.")
+    im.thumbnail((1024, 1024))
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    im.save(dest, "JPEG", quality=92)  # re-encoded: no EXIF or GPS goes to Comfy
+
+
+def _font(size: int):
+    for p in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "DejaVuSans-Bold.ttf"):
+        try:
+            return ImageFont.truetype(p, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
+def _finish(src: Path, dest: Path):
+    im = Image.open(src).convert("RGB")
+    if STAMP:
+        d = ImageDraw.Draw(im, "RGBA")
+        f = _font(max(14, im.width // 40))
+        x0, y0, x1, y1 = d.textbbox((0, 0), STAMP, font=f)
+        pad = im.width // 60
+        x, y = im.width - (x1 - x0) - pad * 2, im.height - (y1 - y0) - pad * 2
+        d.rounded_rectangle((x - pad, y - pad, im.width - pad, im.height - pad), radius=pad, fill=(0, 0, 0, 140))
+        d.text((x, y - y0), STAMP, font=f, fill=(36, 223, 165, 255))
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    im.save(dest, "JPEG", quality=90)
+
+
+# ---------------------------------------------------------------- jobs
+
+def _run(jid: str):
+    j = _jobs[jid]
+    out_dir = DATA / "work" / jid
+
+    def on(rec):
+        j["status"] = rec.get("status", j["status"])
+    try:
+        rec = comfy.run_workflow(workflow.build("{img}", [j["look"]]), {"img": [["img", "image"]]},
+                                 {"img": str(DATA / "uploads" / f"{jid}.jpg")}, out_dir, on_status=on)
+        if rec.get("status") != "success" or not rec["outputs"]:
+            raise RuntimeError(rec.get("error") or rec.get("status"))
+        _finish(Path(rec["outputs"][0]), DATA / "results" / f"{jid}.jpg")
+        j["status"], j["done"] = "done", time.time()
+    except Exception as e:  # noqa: BLE001
+        j["status"], j["error"] = "error", "The spirits refused. Your run was not counted, try again."
+        print(f"job {jid} failed: {e}", flush=True)
+        _refund(j)
+    finally:
+        shutil.rmtree(out_dir, ignore_errors=True)
+        (DATA / "uploads" / f"{jid}.jpg").unlink(missing_ok=True)
+
+
+def _refund(j: dict):
+    with _lock:
+        st = _load()
+        k = j.get("charged")
+        if k == "free":
+            st["free_used"] = max(0, st["free_used"] - 1)
+            for vk in j.get("vkeys", []):
+                st["visitors"][vk] = max(0, st["visitors"].get(vk, 1) - 1)
+        elif k:
+            st["codes"][k] = max(0, st["codes"].get(k, 1) - 1)
+        _save(st)
+
+
+# ---------------------------------------------------------------- app
+
+app = FastAPI(title="Halloween scare", docs_url=None, redoc_url=None)
+
+
+@app.middleware("http")
+async def visitor_cookie(request: Request, call_next):
+    resp = await call_next(request)
+    if not _visitor(request):
+        resp.set_cookie(COOKIE, uuid.uuid4().hex, max_age=86400 * 30, httponly=True, samesite="lax", secure=bool(SITE_URL))
+    return resp
+
+
+@app.get("/api/health")
+def health():
+    return {"ok": True}
+
+
+@app.get("/api/config")
+def config(request: Request, code: str = ""):
+    st = _load()
+    return {"looks": public(), "default": DEFAULT, "free_left": _free_left(st, _visitor(request), _client_ip(request)),
+            "free_per_visitor": FREE_RUNS, "code_left": _code_left(code, st) if code else None,
+            "ttl_hours": TTL_S // 3600}
+
+
+@app.post("/api/scare")
+async def scare(request: Request, photo: UploadFile = File(...), look: str = Form(DEFAULT), code: str = Form("")):
+    if look not in LOOKS:
+        raise HTTPException(400, "Unknown look.")
+    raw = await photo.read(MAX_UPLOAD + 1)
+    if len(raw) > MAX_UPLOAD:
+        raise HTTPException(413, "That photo is over 15 MB.")
+    ip, vis = _client_ip(request), _visitor(request)
+    now = time.time()
+    with _lock:
+        hits = [t for t in _ip_hits.get(ip, []) if now - t < 3600]
+        if len(hits) >= IP_PER_HOUR:
+            raise HTTPException(429, "Too many scares from your network this hour. Come back later.")
+        _ip_hits[ip] = hits + [now]
+    if not _balance_ok():
+        raise HTTPException(503, "The crypt is out of candles for today (free budget used up). Sorry!")
+    jid = secrets.token_urlsafe(9)
+    _prepare(raw, DATA / "uploads" / f"{jid}.jpg")
+    with _lock:
+        st = _load()
+        code = code.strip().upper()
+        left = _code_left(code, st) if code else None
+        if code and left is None:
+            raise HTTPException(403, "That code isn't valid.")
+        if code and left > 0:
+            charged = _h(code)
+            st["codes"][charged] = st["codes"].get(charged, 0) + 1
+            vkeys = []
+        elif _free_left(st, vis, ip) > 0:
+            charged, vkeys = "free", [_h("ip" + ip)] + ([_h("v" + vis)] if vis else [])
+            st["free_used"] += 1
+            for vk in vkeys:
+                st["visitors"][vk] = st["visitors"].get(vk, 0) + 1
+        else:
+            (DATA / "uploads" / f"{jid}.jpg").unlink(missing_ok=True)
+            raise HTTPException(402, "Code used up." if code else "You've used your free scares. Got a code?")
+        st["runs"] = st.get("runs", 0) + 1
+        _save(st)
+        _jobs[jid] = {"id": jid, "look": look, "status": "queued", "created": now, "charged": charged, "vkeys": vkeys}
+    threading.Thread(target=_run, args=(jid,), daemon=True).start()
+    threading.Thread(target=_sweep, daemon=True).start()
+    return {"id": jid}
+
+
+@app.get("/api/job/{jid}")
+def job(jid: str):
+    j = _jobs.get(jid)
+    if not j:
+        if (DATA / "results" / f"{jid}.jpg").exists():
+            return {"id": jid, "status": "done", "image": f"/r/{jid}.jpg"}
+        raise HTTPException(404, "Not found (results vanish after a day).")
+    out = {"id": jid, "status": j["status"], "look": j["look"], "elapsed": round(time.time() - j["created"])}
+    if j["status"] == "done":
+        out["image"] = f"/r/{jid}.jpg"
+    if j.get("error"):
+        out["error"] = j["error"]
+    return out
+
+
+@app.get("/r/{name}")
+def result(name: str):
+    jid = name.removesuffix(".jpg")
+    f = DATA / "results" / f"{jid}.jpg"
+    if not jid.replace("-", "").replace("_", "").isalnum() or not f.exists():
+        raise HTTPException(404)
+    return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/s/{jid}", response_class=HTMLResponse)
+def share(jid: str, request: Request):
+    if not (DATA / "results" / f"{jid}.jpg").exists() or not jid.replace("-", "").replace("_", "").isalnum():
+        return RedirectResponse("/")
+    base = SITE_URL or str(request.base_url).rstrip("/")
+    html = (WEB / "share.html").read_text().replace("{{IMG}}", f"{base}/r/{jid}.jpg").replace("{{URL}}", f"{base}/s/{jid}")
+    return HTMLResponse(html.replace("{{BASE}}", base))
+
+
+@app.get("/", response_class=HTMLResponse)
+def index(request: Request):
+    base = SITE_URL or str(request.base_url).rstrip("/")
+    return HTMLResponse((WEB / "index.html").read_text().replace("{{BASE}}", base))
+
+
+app.mount("/", StaticFiles(directory=WEB), name="web")
+
+
+def main():
+    import argparse
+    import uvicorn
+    ap = argparse.ArgumentParser(prog="halloween")
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8791")))
+    a = ap.parse_args()
+    comfy.set_workflow_archive(None)
+    uvicorn.run(app, host=a.host, port=a.port, proxy_headers=False)
+
+
+if __name__ == "__main__":
+    main()

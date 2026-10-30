@@ -1,0 +1,7 @@
+.venv
+data
+test
+server.log
+cj
+*.egg-info
+__pycache__

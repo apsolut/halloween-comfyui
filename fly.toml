@@ -1,0 +1,44 @@
+# Fly.io app for Scare Me. Secrets (never committed):
+#   COMFY_API_KEY=...                      operator key, used server side only
+#   HALLOWEEN_PROMO_CODES="CODE:LIMIT,..." extra scares per code (counters hashed in /data/state.json)
+app = "scare-me"
+primary_region = "fra"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  HALLOWEEN_DATA = "/data"
+  HALLOWEEN_FREE_RUNS = "3"          # free scares per visitor (cookie and IP)
+  HALLOWEEN_FREE_TOTAL = "400"       # free scares for everyone together, then codes only
+  HALLOWEEN_FLOOR_USD = "15"         # stop all runs below this Comfy Cloud balance
+  HALLOWEEN_IP_PER_HOUR = "12"
+  HALLOWEEN_PROXY_HOPS = "1"         # Fly's proxy appends the client IP to X-Forwarded-For
+  HALLOWEEN_TTL_MINUTES = "1440"
+  HALLOWEEN_PARALLEL_JOBS = "4"
+  HALLOWEEN_STAMP = "scare-me.fly.dev"
+  HALLOWEEN_SITE_URL = "https://scare-me.fly.dev"
+  PORT = "8791"
+
+[http_service]
+  internal_port = 8791
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+[[http_service.checks]]
+  interval = "30s"
+  timeout = "5s"
+  grace_period = "15s"
+  method = "GET"
+  path = "/api/health"
+
+[mounts]
+  source = "scare_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
