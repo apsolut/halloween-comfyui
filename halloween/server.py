@@ -38,6 +38,10 @@ STAMP = os.environ.get("HALLOWEEN_STAMP", "")                          # text bu
 MAX_UPLOAD = 15 * 1024 * 1024
 COOKIE = "hw_v"
 
+# cache-busting version for css/js links: changes whenever a web file changes; pages themselves are never cached
+ASSET_V = hashlib.sha256(b"".join(f.read_bytes() for f in sorted(WEB.glob("*.*")))).hexdigest()[:10]
+NO_CACHE = {"Cache-Control": "no-cache"}
+
 _lock = threading.Lock()
 _jobs: dict[str, dict] = {}
 _ip_hits: dict[str, list[float]] = {}
@@ -323,7 +327,7 @@ def share(jid: str, request: Request):
         return RedirectResponse("/")
     base = SITE_URL or str(request.base_url).rstrip("/")
     html = (WEB / "share.html").read_text().replace("{{IMG}}", f"{base}/r/{jid}.jpg").replace("{{URL}}", f"{base}/s/{jid}")
-    return HTMLResponse(html.replace("{{BASE}}", base))
+    return HTMLResponse(html.replace("{{BASE}}", base).replace("{{V}}", ASSET_V), headers=NO_CACHE)
 
 
 @app.get("/robots.txt", response_class=PlainTextResponse)
@@ -343,7 +347,8 @@ def sitemap(request: Request):
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request):
     base = SITE_URL or str(request.base_url).rstrip("/")
-    return HTMLResponse((WEB / "index.html").read_text().replace("{{BASE}}", base))
+    return HTMLResponse((WEB / "index.html").read_text().replace("{{BASE}}", base).replace("{{V}}", ASSET_V),
+                        headers=NO_CACHE)
 
 
 app.mount("/", StaticFiles(directory=WEB), name="web")
