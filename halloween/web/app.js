@@ -3,7 +3,7 @@ const $ = (id) => document.getElementById(id);
 const MSGS = ["Summoning…", "Lighting the candles…", "Digging you up…", "Something is waking…",
   "Don't look behind you…", "Sharpening fangs…", "Almost dead…", "The mirror is cracking…"];
 const HIST_KEY = "hw_hist";
-let photo = null, look = null, cfg = null, timer = null, mode = "free";
+let photo = null, look = null, cfg = null, timer = null, mode = "free", capSet = false;
 
 function ls(k, v) {
   try { if (v === undefined) return localStorage.getItem(k) || ""; v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {}
@@ -45,6 +45,7 @@ async function loadCfg() {
   const r = await fetch("/api/config" + (code ? "?code=" + encodeURIComponent(code) : ""));
   cfg = await r.json();
   $("ttl").textContent = cfg.ttl_hours;
+  if (!capSet) { $("caption").value = cfg.caption || ""; capSet = true; }
   quota(); ready();
   return cfg;
 }
@@ -120,6 +121,7 @@ async function scare() {
   fd.append("photo", photo, "selfie.jpg");
   fd.append("look", look);
   fd.append("consent", $("consent").checked ? "yes" : "");
+  fd.append("caption", $("caption").value.trim());
   if (mode === "code") fd.append("code", $("code").value.trim());
   const headers = mode === "key" ? { "X-Comfy-Key": $("key").value.trim() } : {};
   $("scare").disabled = true;

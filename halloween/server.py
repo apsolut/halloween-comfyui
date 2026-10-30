@@ -36,7 +36,8 @@ IP_PER_HOUR = int(os.environ.get("HALLOWEEN_IP_PER_HOUR", "12"))
 PROXY_HOPS = int(os.environ.get("HALLOWEEN_PROXY_HOPS", "0"))
 SITE_URL = os.environ.get("HALLOWEEN_SITE_URL", "").rstrip("/")
 STAMP = os.environ.get("HALLOWEEN_STAMP", "")                          # site name in the corner of each result
-CAPTION = os.environ.get("HALLOWEEN_CAPTION", "Have you been nice?")   # line across the bottom of each result
+CAPTION = os.environ.get("HALLOWEEN_CAPTION", "Have you been NICE?")   # default line across the bottom; visitors can edit or clear it
+CAPTION_MAX = 40
 MAX_UPLOAD = 15 * 1024 * 1024
 COOKIE = "hw_v"
 
@@ -166,10 +167,15 @@ def _font(size: int):
     return ImageFont.load_default()
 
 
-def _finish(src: Path, dest: Path):
-    """Bottom band: the caption on the left (the word NiCE in green), the site on the right."""
+def _caption(text: str) -> str:
+    """Visitor caption: one line, printable, short. Empty means no caption."""
+    return " ".join("".join(c for c in text if c.isprintable()).split())[:CAPTION_MAX]
+
+
+def _finish(src: Path, dest: Path, caption: str = CAPTION):
+    """Bottom band: the caption on the left (the word NICE in green), the site on the right."""
     im = Image.open(src).convert("RGB")
-    if CAPTION or STAMP:
+    if caption or STAMP:
         W, H = im.size
         band = max(48, H // 11)
         shade = Image.new("L", (1, band))
@@ -178,12 +184,15 @@ def _finish(src: Path, dest: Path):
         im.paste(Image.new("RGB", (W, band), (5, 4, 8)), (0, H - band), shade.resize((W, band)))
         d = ImageDraw.Draw(im)
         pad = W // 28
-        if CAPTION:
-            f = _font(max(16, W // 19))
-            x, y = pad, H - pad - d.textbbox((0, 0), CAPTION, font=f)[3]
-            for i, word in enumerate(CAPTION.split(" ")):
+        if caption:
+            size = max(16, W // 19)
+            while size > 12 and d.textlength(caption, font=_font(size)) > W - 2 * pad:
+                size -= 2
+            f = _font(size)
+            x, y = pad, H - pad - d.textbbox((0, 0), caption, font=f)[3]
+            for i, word in enumerate(caption.split(" ")):
                 text = word if i == 0 else " " + word
-                green = word.strip("?!.,") == "NiCE"
+                green = word.strip("?!.,").lower() == "nice"
                 d.text((x + 2, y + 2), text, font=f, fill=(0, 0, 0))
                 d.text((x, y), text, font=f, fill=(36, 223, 165) if green else (244, 239, 230))
                 x += d.textlength(text, font=f)
@@ -209,7 +218,7 @@ def _run(jid: str):
                                  on_status=on)
         if rec.get("status") != "success" or not rec["outputs"]:
             raise RuntimeError(rec.get("error") or rec.get("status"))
-        _finish(Path(rec["outputs"][0]), DATA / "results" / f"{jid}.jpg")
+        _finish(Path(rec["outputs"][0]), DATA / "results" / f"{jid}.jpg", j["caption"])
         j["status"], j["done"] = "done", time.time()
     except Exception as e:  # noqa: BLE001
         j["status"] = "error"
@@ -262,7 +271,7 @@ def config(request: Request, code: str = ""):
     return {"looks": public(), "default": DEFAULT, "free_left": _free_left(st, _visitor(request), _client_ip(request)),
             "free_total": FREE_TOTAL, "free_total_left": max(0, FREE_TOTAL - st["free_used"]),
             "free_per_visitor": FREE_RUNS, "own_key": OWN_KEY, "code_left": _code_left(code, st, _visitor(request), _client_ip(request)) if code else None,
-            "ttl_hours": TTL_S // 3600}
+            "ttl_hours": TTL_S // 3600, "caption": CAPTION, "caption_max": CAPTION_MAX}
 
 
 @app.post("/api/key/check")
@@ -282,7 +291,7 @@ def key_check(x_comfy_key: str | None = Header(None)):
 
 @app.post("/api/scare")
 async def scare(request: Request, photo: UploadFile = File(...), look: str = Form(DEFAULT), code: str = Form(""),
-                consent: str = Form(""),
+                consent: str = Form(""), caption: str = Form(""),
                 x_comfy_key: str | None = Header(None)):
     if consent != "yes":
         raise HTTPException(400, "Please confirm it's your own photo (or you have the right to use it) and that you're 18 or older.")
@@ -330,7 +339,7 @@ async def scare(request: Request, photo: UploadFile = File(...), look: str = For
         st["runs"] = st.get("runs", 0) + 1
         _save(st)
         _jobs[jid] = {"id": jid, "look": look, "status": "queued", "created": now, "charged": charged, "vkeys": vkeys,
-                      "key": own or None}
+                      "key": own or None, "caption": _caption(caption)}
     threading.Thread(target=_run, args=(jid,), daemon=True).start()
     threading.Thread(target=_sweep, daemon=True).start()
     return {"id": jid}
