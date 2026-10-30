@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import secrets
 import shutil
 import threading
@@ -395,7 +396,10 @@ def sitemap(request: Request):
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request):
     base = SITE_URL or str(request.base_url).rstrip("/")
-    return HTMLResponse((WEB / "index.html").read_text().replace("{{BASE}}", base).replace("{{V}}", ASSET_V),
+    page = (WEB / "index.html").read_text()
+    if not OWN_KEY:  # own-key UI is left out of the page entirely
+        page = re.sub(r"<!--KEY-->.*?<!--/KEY-->", "", page, flags=re.S)
+    return HTMLResponse(page.replace("{{BASE}}", base).replace("{{V}}", ASSET_V),
                         headers=NO_CACHE)
 
 

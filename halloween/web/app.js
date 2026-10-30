@@ -1,5 +1,6 @@
 // Scare Me: pick a photo, pick a look, POST /api/scare, poll /api/job/<id>.
-const $ = (id) => document.getElementById(id);
+const STUB = { value: "", hidden: true, style: {}, set onclick(f) {}, set oninput(f) {}, get onclick() { return () => {}; } };
+const $ = (id) => document.getElementById(id) || STUB;
 const MSGS = ["Summoning…", "Lighting the candles…", "Digging you up…", "Something is waking…",
   "Don't look behind you…", "Sharpening fangs…", "Almost dead…", "The mirror is cracking…"];
 const HIST_KEY = "hw_hist";
@@ -33,11 +34,12 @@ function quota() {
   $("poolLeft").textContent = cfg.free_total_left;
   $("poolTotal").textContent = cfg.free_total;
   $("poolBar").style.width = (100 * cfg.free_total_left / Math.max(1, cfg.free_total)) + "%";
-  $("freeMine").textContent = cfg.free_total_left <= 0 ? "All free scares are gone. Use a code or your own Comfy key."
-    : cfg.free_left > 0 ? `Up to ${cfg.free_per_visitor} per person. You have ${cfg.free_left} left.` : "You've had your free scares. Use a code or your own Comfy key.";
+  const more = cfg.own_key ? "Use a code or your own key." : "Got a code? Try the Code tab.";
+  $("freeMine").textContent = cfg.free_total_left <= 0 ? "All free scares are gone. " + more
+    : cfg.free_left > 0 ? `Up to ${cfg.free_per_visitor} per person. You have ${cfg.free_left} left.` : "You've had your free scares. " + more;
   $("quota").textContent = mode === "free" ? ""
     : mode === "code" ? (cfg.code_left != null ? `Code: ${plural(cfg.code_left)} left` : "")
-    : $("key").value.trim() ? "Runs on your Comfy Cloud credits" : "";
+    : $("key").value.trim() ? "Runs on your own credits" : "";
 }
 
 async function loadCfg() {
@@ -240,7 +242,8 @@ $("key").value = ls("hw_key");
 
 loadCfg().then(() => {
   if (!cfg.own_key) {
-    document.querySelector('#access button[data-a="key"]').hidden = true;
+    const kb = document.querySelector('#access button[data-a="key"]');
+    if (kb) kb.hidden = true;
     $("access").style.gridTemplateColumns = "repeat(2, 1fr)";
     ls("hw_key", "");
     $("key").value = "";

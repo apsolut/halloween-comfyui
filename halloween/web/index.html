@@ -4,25 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Scare Me · turn your selfie into a Halloween monster</title>
-<meta name="description" content="Upload a selfie and get it back haunted: zombie, vampire, ghost, skull, werewolf, or something standing behind you. Free Halloween photo toy, open weights on ComfyUI.">
+<meta name="description" content="Upload a selfie and get it back haunted: zombie, vampire, ghost, skull, werewolf, or something standing behind you. Free Halloween photo toy.">
 <link rel="canonical" href="{{BASE}}/">
 <meta name="robots" content="index, follow">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Scare Me">
 <meta property="og:url" content="{{BASE}}/">
 <meta property="og:title" content="Scare Me: what do you look like on Halloween night?">
-<meta property="og:description" content="Upload a selfie, pick a monster, get haunted. Free, made with ComfyUI and open weights.">
+<meta property="og:description" content="Upload a selfie, pick a monster, get haunted. Free Halloween photo toy.">
 <meta property="og:image" content="{{BASE}}/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="One selfie turned into a zombie, a vampire, a half skull and a ghost standing behind.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Scare Me: what do you look like on Halloween night?">
-<meta name="twitter:description" content="Upload a selfie, pick a monster, get haunted. Free, made with ComfyUI.">
+<meta name="twitter:description" content="Upload a selfie, pick a monster, get haunted. Free Halloween photo toy.">
 <meta name="twitter:image" content="{{BASE}}/og.jpg">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Scare Me","url":"{{BASE}}/","applicationCategory":"EntertainmentApplication","operatingSystem":"Any","description":"Upload a selfie and get it back as a Halloween monster. Qwen-Image-Edit on ComfyUI.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Aleksandar Perisic","url":"https://github.com/apsolut"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Scare Me","url":"{{BASE}}/","applicationCategory":"EntertainmentApplication","operatingSystem":"Any","description":"Upload a selfie and get it back as a Halloween monster. Made with Qwen-Image-Edit (open weights).","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Aleksandar Perisic","url":"https://github.com/apsolut"}}</script>
 <meta name="theme-color" content="#07060a">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -64,7 +64,7 @@
     <div class="tabs" id="access" role="tablist">
       <button type="button" data-a="free" role="tab">Free</button>
       <button type="button" data-a="code" role="tab">Code</button>
-      <button type="button" data-a="key" role="tab">Own key</button>
+      <!--KEY--><button type="button" data-a="key" role="tab">Own key</button><!--/KEY-->
     </div>
     <div class="pane" data-p="free">
       <p class="pool"><b id="poolLeft">31</b> of <span id="poolTotal">31</span> free scares left tonight</p>
@@ -75,10 +75,11 @@
       <div class="row"><input id="code" placeholder="Code" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn ghost small" id="codeCheck">Check</button></div>
       <p class="meta" id="codeMsg">Got a code from a poster or a friend? Each scare uses one.</p>
     </div>
-    <div class="pane" data-p="key" hidden>
-      <div class="row"><input id="key" type="password" placeholder="Comfy Cloud API key" autocomplete="off"><button class="btn ghost small" id="keyCheck">Check</button></div>
+    <!--KEY--><div class="pane" data-p="key" hidden>
+      <div class="row"><input id="key" type="password" placeholder="Your API key" autocomplete="off"><button class="btn ghost small" id="keyCheck">Check</button></div>
       <p class="meta" id="keyMsg">Unlimited scares on your own <a href="https://platform.comfy.org/profile/api-keys" target="_blank" rel="noopener">Comfy Cloud key</a>, about $0.02 each. Kept only in this browser, never stored on our server.</p>
-    </div>
+    </div><!--/KEY-->
+
     <label class="capbox" for="caption"><span>Caption on your photo <i>(clear it for none)</i></span>
       <input id="caption" maxlength="40" autocomplete="off" spellcheck="false" placeholder="No caption"></label>
     <label class="consent"><input type="checkbox" id="consent"> <span>This is my own photo, or I have the right to use it, and I am 18 or older.</span></label>
