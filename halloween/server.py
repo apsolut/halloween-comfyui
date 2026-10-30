@@ -173,7 +173,7 @@ def _caption(text: str) -> str:
 
 
 def _finish(src: Path, dest: Path, caption: str = CAPTION):
-    """Bottom band: the caption on the left (the word NICE in green), the site on the right."""
+    """Bottom band: the caption on the left (the word NICE in orange), the site on the right."""
     im = Image.open(src).convert("RGB")
     if caption or STAMP:
         W, H = im.size
@@ -192,9 +192,9 @@ def _finish(src: Path, dest: Path, caption: str = CAPTION):
             x, y = pad, H - pad - d.textbbox((0, 0), caption, font=f)[3]
             for i, word in enumerate(caption.split(" ")):
                 text = word if i == 0 else " " + word
-                green = word.strip("?!.,").lower() == "nice"
+                hot = word.strip("?!.,").lower() == "nice"
                 d.text((x + 2, y + 2), text, font=f, fill=(0, 0, 0))
-                d.text((x, y), text, font=f, fill=(36, 223, 165) if green else (244, 239, 230))
+                d.text((x, y), text, font=f, fill=(255, 106, 19) if hot else (244, 239, 230))
                 x += d.textlength(text, font=f)
         if STAMP:
             f = _font(max(11, W // 46))
