@@ -97,4 +97,20 @@ input#key { background: #0c0a10; border: 1px solid var(--line); border-radius: 1
 .card { background: rgba(18, 15, 23, .92); }
 .eyebrow b { color: var(--slime); }
 .consent { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 12px; font-size: 14px; color: var(--text); cursor: pointer; }
-.consent input { width: 20px; height: 20px; margin: 1px 0 0; flex: 0 0 auto; accent-color: var(--slime); }
+.consent input { width: 20px; height: 20px; margin: 1px 0 0; flex: 0 0 auto; accent-color: var(--pumpkin); border-radius: 4px; }
+.consent input:not(:checked) { animation: glow 1.6s ease-in-out infinite; }
+@keyframes glow { 0%, 100% { box-shadow: 0 0 0 2px rgba(255, 106, 19, .55), 0 0 6px 2px rgba(255, 106, 19, .35); }
+  50% { box-shadow: 0 0 0 3px rgba(255, 106, 19, .9), 0 0 18px 6px rgba(255, 106, 19, .55); } }
+@media (prefers-reduced-motion: reduce) { .consent input:not(:checked) { animation: none; box-shadow: 0 0 0 3px rgba(255, 106, 19, .8); } }
+
+/* desktop: two columns, face and button on the left, the looks on the right */
+@media (min-width: 960px) {
+  main { max-width: 1080px; display: grid; grid-template-columns: 1fr 1.15fr; column-gap: 20px; align-items: start; }
+  main > header, main > #wait, main > #result, main > #hist, main > .err, main > footer { grid-column: 1 / -1; }
+  #pick { grid-column: 1; grid-row: 2; }
+  #lookCard { grid-column: 2; grid-row: 2 / span 2; }
+  #go { grid-column: 1; grid-row: 3; }
+  #wait, #result { max-width: 640px; width: 100%; justify-self: center; }
+  .looks { grid-template-columns: repeat(4, 1fr); }
+  h1 { font-size: 96px; }
+}
