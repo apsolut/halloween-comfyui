@@ -4,6 +4,7 @@ const $ = (id) => document.getElementById(id) || STUB;
 const MSGS = ["Summoning…", "Lighting the candles…", "Digging you up…", "Something is waking…",
   "Don't look behind you…", "Sharpening fangs…", "Almost dead…", "The mirror is cracking…"];
 const HIST_KEY = "hw_hist";
+const ASK = `<a class="ask" href="mailto:halloween@apsolut.dev?subject=${encodeURIComponent("request for halloween apsolut")}">Request more scares</a>`;
 let photo = null, look = null, cfg = null, timer = null, mode = "free", capSet = false;
 
 function ls(k, v) {
@@ -22,7 +23,7 @@ function why() {
   if (!photo) return "Take a selfie or choose a photo first.";
   if (!look) return "Pick a look first.";
   if (mode === "free" && !(cfg && cfg.free_left > 0))
-    return cfg && cfg.free_total_left <= 0 ? "All free scares are gone. Use a code." : "You've used your free scares. Tap again to use a code.";
+    return cfg && cfg.free_total_left <= 0 ? "All free scares are gone. Use a code." : "You've used your free scares. Tap to use a code.";
   if (mode === "code" && !$("code").value.trim()) return "Enter a code first.";
   if (mode === "key" && !$("key").value.trim()) return "Paste your key first.";
   if (!$("consent").checked) return "Tick the box above to confirm it's your photo and you're 18+.";
@@ -48,8 +49,11 @@ function quota() {
   $("poolTotal").textContent = cfg.free_total;
   $("poolBar").style.width = (100 * cfg.free_total_left / Math.max(1, cfg.free_total)) + "%";
   const more = cfg.own_key ? "Use a code or your own key." : "Got a code? Try the Code tab.";
-  $("freeMine").textContent = cfg.free_total_left <= 0 ? "All free scares are gone. " + more
-    : cfg.free_left > 0 ? `Up to ${cfg.free_per_visitor} per person. You have ${cfg.free_left} left.` : "You've had your free scares. " + more;
+  const out = cfg.free_left <= 0;
+  $("freeMine").className = "meta" + (out ? " red" : "");
+  $("freeMine").innerHTML = (cfg.free_total_left <= 0 ? "All free scares are gone. " + more
+    : !out ? `Up to ${cfg.free_per_visitor} per person. You have ${cfg.free_left} left.` : "You've had your free scares. " + more)
+    + (out ? " " + ASK : "");
   $("quota").textContent = mode === "free" ? ""
     : mode === "code" ? (cfg.code_left != null ? `Code: ${plural(cfg.code_left)} left` : "")
     : $("key").value.trim() ? "Runs on your own credits" : "";
@@ -248,8 +252,8 @@ $("codeCheck").onclick = async () => {
   ls("hw_code", $("code").value.trim());
   await loadCfg();
   const m = $("codeMsg");
-  m.className = "meta " + (cfg.code_left ? "ok" : "bad");
-  m.textContent = cfg.code_left == null ? "That code isn't valid." : cfg.code_left ? `You have ${plural(cfg.code_left)} left on this code.` : "You've used all your scares on this code.";
+  m.className = "meta " + (cfg.code_left ? "ok" : "red");
+  m.innerHTML = cfg.code_left == null ? "That code isn't valid. " + ASK : cfg.code_left ? `You have ${plural(cfg.code_left)} left on this code.` : "You've used all your scares on this code. " + ASK;
 };
 $("code").oninput = () => { ready(); };
 $("keyCheck").onclick = async () => {

@@ -92,6 +92,8 @@ input#key { background: #0c0a10; border: 1px solid var(--line); border-radius: 1
   font: 600 16px Inter, sans-serif; min-width: 0; }
 .meta.ok { color: var(--slime); }
 .meta.bad { color: #ffb3b6; }
+.meta.red { color: #ff4d55; font-weight: 600; }
+.meta .ask { color: #ff4d55; font-weight: 700; text-decoration: underline; white-space: nowrap; }
 .meta.inline { display: inline; margin: 0 0 0 auto; font-weight: 400; }
 .histList { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .histList a { display: block; aspect-ratio: 3 / 4; border-radius: 10px; overflow: hidden; border: 1px solid var(--line);
