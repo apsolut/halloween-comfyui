@@ -10,6 +10,7 @@
 .trees { position: absolute; left: 0; right: 0; bottom: 0; height: 32vh; }
 .trees svg { width: 100%; height: 100%; display: block; }
 .web { position: absolute; top: 0; width: 170px; height: 170px; }
+.web svg { width: 100%; height: 100%; display: block; }
 .web-l { left: 0; }
 .web-r { right: 0; transform: scaleX(-1); }
 .hang { position: absolute; top: 0; width: 34px; transform-origin: 50% 0; animation: swing 4.5s ease-in-out infinite; }

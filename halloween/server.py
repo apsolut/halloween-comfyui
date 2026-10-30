@@ -28,6 +28,7 @@ WEB = Path(__file__).parent / "web"
 DATA = Path(os.environ.get("HALLOWEEN_DATA", "./data"))
 FREE_RUNS = int(os.environ.get("HALLOWEEN_FREE_RUNS", "3"))            # per visitor
 FREE_TOTAL = int(os.environ.get("HALLOWEEN_FREE_TOTAL", "31"))         # all visitors together, then codes or own key
+OWN_KEY = os.environ.get("HALLOWEEN_OWN_KEY", "1") != "0"          # 0 hides "bring your own Comfy key"
 FREE_EPOCH = os.environ.get("HALLOWEEN_FREE_EPOCH", "1")               # change it to reset the free counters
 FLOOR_USD = float(os.environ.get("HALLOWEEN_FLOOR_USD", "15"))         # refuse new runs below this Comfy balance
 TTL_S = 60 * int(os.environ.get("HALLOWEEN_TTL_MINUTES", "1440"))
@@ -72,13 +73,15 @@ def _save(st: dict):
 
 
 def _codes() -> dict[str, int]:
-    """HALLOWEEN_PROMO_CODES="CODE:LIMIT,CODE:LIMIT" (case-insensitive). Removing a code revokes it."""
+    """HALLOWEEN_PROMO_CODES="CODE:LIMIT,..." (secret) plus HALLOWEEN_PUBLIC_CODES (plain env, for codes handed
+    out publicly). Codes are case-sensitive: "NiCE" works, "nice" does not. Removing a code revokes it."""
     out = {}
-    for part in os.environ.get("HALLOWEEN_PROMO_CODES", "").split(","):
+    raw = os.environ.get("HALLOWEEN_PROMO_CODES", "") + "," + os.environ.get("HALLOWEEN_PUBLIC_CODES", "")
+    for part in raw.split(","):
         if ":" in part:
             c, n = part.rsplit(":", 1)
             if c.strip() and n.strip().isdigit():
-                out[c.strip().upper()] = int(n)
+                out[c.strip()] = int(n)
     return out
 
 
@@ -87,10 +90,10 @@ def _h(s: str) -> str:
 
 
 def _code_left(code: str, st: dict) -> int | None:
-    lim = _codes().get(code.strip().upper()) if code else None
+    lim = _codes().get(code.strip()) if code else None
     if lim is None:
         return None
-    return max(0, lim - st["codes"].get(_h(code.strip().upper()), 0))
+    return max(0, lim - st["codes"].get(_h(code.strip()), 0))
 
 
 def _client_ip(req: Request) -> str:
@@ -230,7 +233,7 @@ def config(request: Request, code: str = ""):
     st = _load()
     return {"looks": public(), "default": DEFAULT, "free_left": _free_left(st, _visitor(request), _client_ip(request)),
             "free_total": FREE_TOTAL, "free_total_left": max(0, FREE_TOTAL - st["free_used"]),
-            "free_per_visitor": FREE_RUNS, "code_left": _code_left(code, st) if code else None,
+            "free_per_visitor": FREE_RUNS, "own_key": OWN_KEY, "code_left": _code_left(code, st) if code else None,
             "ttl_hours": TTL_S // 3600}
 
 
@@ -238,6 +241,8 @@ def config(request: Request, code: str = ""):
 def key_check(x_comfy_key: str | None = Header(None)):
     """The visitor's own Comfy Cloud key: checked here, sent again with each scare, never stored or logged."""
     key = (x_comfy_key or "").strip()
+    if not OWN_KEY:
+        raise HTTPException(404, "Own keys are turned off on this site.")
     if not key:
         raise HTTPException(400, "Paste your Comfy Cloud API key first.")
     try:
@@ -262,14 +267,14 @@ async def scare(request: Request, photo: UploadFile = File(...), look: str = For
         if len(hits) >= IP_PER_HOUR:
             raise HTTPException(429, "Too many scares from your network this hour. Come back later.")
         _ip_hits[ip] = hits + [now]
-    own = (x_comfy_key or "").strip()
+    own = (x_comfy_key or "").strip() if OWN_KEY else ""
     if not own and not _balance_ok():
         raise HTTPException(503, "The crypt is out of candles for today (free budget used up). Sorry!")
     jid = secrets.token_urlsafe(9)
     _prepare(raw, DATA / "uploads" / f"{jid}.jpg")
     with _lock:
         st = _load()
-        code = "" if own else code.strip().upper()
+        code = "" if own else code.strip()
         left = _code_left(code, st) if code else None
         if code and left is None:
             (DATA / "uploads" / f"{jid}.jpg").unlink(missing_ok=True)

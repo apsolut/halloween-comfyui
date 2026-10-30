@@ -35,7 +35,7 @@
 <script src="/spooky.js?v={{V}}" defer></script>
 <main>
   <header>
-    <p class="eyebrow">Halloween 2026 · made with ComfyUI</p>
+    <button type="button" class="eyebrow" id="nice">Halloween 2026 · Have you been <b>NiCE</b>?</button>
     <h1>Scare&nbsp;Me</h1>
     <p class="lead">Show us your face. We'll show you what lives behind it.</p>
   </header>
@@ -72,7 +72,7 @@
       <p class="meta" id="freeMine"></p>
     </div>
     <div class="pane" data-p="code" hidden>
-      <div class="row"><input id="code" placeholder="CODE" autocomplete="off" autocapitalize="characters"><button class="btn ghost small" id="codeCheck">Check</button></div>
+      <div class="row"><input id="code" placeholder="Code" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn ghost small" id="codeCheck">Check</button></div>
       <p class="meta" id="codeMsg">Got a code from a poster or a friend? Each scare uses one.</p>
     </div>
     <div class="pane" data-p="key" hidden>

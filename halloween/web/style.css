@@ -21,7 +21,7 @@ a { color: var(--slime); }
 }
 main { position: relative; z-index: 1; max-width: 520px; margin: 0 auto; padding: 28px 16px 48px; }
 header { text-align: center; margin-bottom: 20px; }
-.eyebrow { display: inline-block; margin: 0 0 6px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 99px;
+.eyebrow { appearance: none; background: none; font: inherit; cursor: pointer; display: inline-block; margin: 0 0 6px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 99px;
   font-size: 12px; letter-spacing: .04em; color: var(--muted); }
 h1 { font: 400 76px/1 Creepster, Inter, cursive; margin: 6px 0 8px; color: var(--pumpkin);
   text-shadow: 0 0 24px rgba(255, 106, 19, .45), 0 3px 0 #5a1c00; letter-spacing: .02em; }
@@ -56,7 +56,7 @@ details { margin-top: 10px; }
 summary { color: var(--muted); font-size: 14px; cursor: pointer; text-align: center; }
 details .row { margin-top: 10px; }
 input#code { background: #0c0a10; border: 1px solid var(--line); border-radius: 12px; color: var(--text); padding: 10px 12px;
-  font: 600 16px Inter, sans-serif; text-transform: uppercase; min-width: 0; }
+  font: 600 16px Inter, sans-serif; min-width: 0; }
 #wait { text-align: center; padding: 28px 16px; }
 .waitmsg { font: 400 28px/1.2 Creepster, cursive; color: var(--slime); margin: 16px 0 0; letter-spacing: .03em;
   animation: pulse 1.6s ease-in-out infinite; }
@@ -95,3 +95,4 @@ input#key { background: #0c0a10; border: 1px solid var(--line); border-radius: 1
 .histList a { display: block; aspect-ratio: 3 / 4; border-radius: 10px; overflow: hidden; border: 1px solid var(--line);
   background: #1c1722 center / cover no-repeat; }
 .card { background: rgba(18, 15, 23, .92); }
+.eyebrow b { color: var(--slime); }

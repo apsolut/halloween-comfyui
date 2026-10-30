@@ -226,9 +226,21 @@ $("key").oninput = () => { quota(); ready(); };
 document.querySelectorAll("#access button").forEach((b) => (b.onclick = () => setMode(b.dataset.a)));
 
 $("code").value = ls("hw_code");
+// "Have you been NiCE?" in the hero fills the public code
+$("nice").onclick = async () => {
+  $("code").value = "NiCE"; ls("hw_code", "NiCE");
+  setMode("code"); await $("codeCheck").onclick();
+  $("go").scrollIntoView({ behavior: "smooth", block: "center" });
+};
 $("key").value = ls("hw_key");
 
 loadCfg().then(() => {
+  if (!cfg.own_key) {
+    document.querySelector('#access button[data-a="key"]').hidden = true;
+    $("access").style.gridTemplateColumns = "repeat(2, 1fr)";
+    ls("hw_key", "");
+    $("key").value = "";
+  }
   renderLooks();
   histShow();
   const saved = ls("hw_mode");
