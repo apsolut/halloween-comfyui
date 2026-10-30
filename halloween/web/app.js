@@ -204,7 +204,7 @@ $("codeCheck").onclick = async () => {
   await loadCfg();
   const m = $("codeMsg");
   m.className = "meta " + (cfg.code_left ? "ok" : "bad");
-  m.textContent = cfg.code_left == null ? "That code isn't valid." : cfg.code_left ? `${plural(cfg.code_left)} left on this code.` : "This code is used up.";
+  m.textContent = cfg.code_left == null ? "That code isn't valid." : cfg.code_left ? `You have ${plural(cfg.code_left)} left on this code.` : "You've used all your scares on this code.";
 };
 $("code").oninput = () => { ready(); };
 $("keyCheck").onclick = async () => {

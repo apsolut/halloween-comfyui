@@ -73,16 +73,16 @@ def _save(st: dict):
     tmp.replace(_state_file())
 
 
-def _codes() -> dict[str, int]:
-    """HALLOWEEN_PROMO_CODES="CODE:LIMIT,..." (secret) plus HALLOWEEN_PUBLIC_CODES (plain env, for codes handed
-    out publicly). Codes are case-sensitive: "NiCE" works, "nice" does not. Removing a code revokes it."""
+def _codes() -> dict[str, tuple[int, int]]:
+    """HALLOWEEN_PROMO_CODES="CODE:LIMIT[:PER_PERSON],..." (secret) plus HALLOWEEN_PUBLIC_CODES (plain env, for
+    codes handed out publicly). NiCE:600:6 = 600 scares in total, at most 6 per person (0 or absent = no cap).
+    Codes are case-sensitive: "NiCE" works, "nice" does not. Removing a code revokes it."""
     out = {}
     raw = os.environ.get("HALLOWEEN_PROMO_CODES", "") + "," + os.environ.get("HALLOWEEN_PUBLIC_CODES", "")
     for part in raw.split(","):
-        if ":" in part:
-            c, n = part.rsplit(":", 1)
-            if c.strip() and n.strip().isdigit():
-                out[c.strip()] = int(n)
+        bits = [b.strip() for b in part.split(":")]
+        if len(bits) in (2, 3) and bits[0] and all(b.isdigit() for b in bits[1:]):
+            out[bits[0]] = (int(bits[1]), int(bits[2]) if len(bits) == 3 else 0)
     return out
 
 
@@ -90,11 +90,20 @@ def _h(s: str) -> str:
     return hashlib.sha256(s.encode()).hexdigest()[:16]
 
 
-def _code_left(code: str, st: dict) -> int | None:
-    lim = _codes().get(code.strip()) if code else None
-    if lim is None:
+def _code_user(code: str, vis: str, ip: str) -> str:
+    """Per-person counter key for a code: the visitor cookie (an office shares one IP), the IP only without one."""
+    return _h(code + "|" + (("v" + vis) if vis else ("ip" + ip)))
+
+
+def _code_left(code: str, st: dict, vis: str = "", ip: str = "") -> int | None:
+    spec = _codes().get(code.strip()) if code else None
+    if spec is None:
         return None
-    return max(0, lim - st["codes"].get(_h(code.strip()), 0))
+    lim, per = spec
+    left = lim - st["codes"].get(_h(code.strip()), 0)
+    if per:
+        left = min(left, per - st.setdefault("code_users", {}).get(_code_user(code.strip(), vis, ip), 0))
+    return max(0, left)
 
 
 def _client_ip(req: Request) -> str:
@@ -223,6 +232,9 @@ def _refund(j: dict):
                 st["visitors"][vk] = max(0, st["visitors"].get(vk, 1) - 1)
         elif k and k != "own":
             st["codes"][k] = max(0, st["codes"].get(k, 1) - 1)
+            users = st.setdefault("code_users", {})
+            for vk in j.get("vkeys", []):
+                users[vk] = max(0, users.get(vk, 1) - 1)
         _save(st)
 
 
@@ -249,7 +261,7 @@ def config(request: Request, code: str = ""):
     st = _load()
     return {"looks": public(), "default": DEFAULT, "free_left": _free_left(st, _visitor(request), _client_ip(request)),
             "free_total": FREE_TOTAL, "free_total_left": max(0, FREE_TOTAL - st["free_used"]),
-            "free_per_visitor": FREE_RUNS, "own_key": OWN_KEY, "code_left": _code_left(code, st) if code else None,
+            "free_per_visitor": FREE_RUNS, "own_key": OWN_KEY, "code_left": _code_left(code, st, _visitor(request), _client_ip(request)) if code else None,
             "ttl_hours": TTL_S // 3600}
 
 
@@ -294,7 +306,7 @@ async def scare(request: Request, photo: UploadFile = File(...), look: str = For
     with _lock:
         st = _load()
         code = "" if own else code.strip()
-        left = _code_left(code, st) if code else None
+        left = _code_left(code, st, vis, ip) if code else None
         if code and left is None:
             (DATA / "uploads" / f"{jid}.jpg").unlink(missing_ok=True)
             raise HTTPException(403, "That code isn't valid.")
@@ -303,7 +315,9 @@ async def scare(request: Request, photo: UploadFile = File(...), look: str = For
         elif code and left > 0:
             charged = _h(code)
             st["codes"][charged] = st["codes"].get(charged, 0) + 1
-            vkeys = []
+            vkeys = [_code_user(code, vis, ip)]  # per-person count for this code (refunded with the code)
+            users = st.setdefault("code_users", {})
+            users[vkeys[0]] = users.get(vkeys[0], 0) + 1
         elif _free_left(st, vis, ip) > 0:
             charged, vkeys = "free", [_h("ip" + ip)] + ([_h("v" + vis)] if vis else [])
             st["free_used"] += 1
@@ -311,7 +325,8 @@ async def scare(request: Request, photo: UploadFile = File(...), look: str = For
                 st["visitors"][vk] = st["visitors"].get(vk, 0) + 1
         else:
             (DATA / "uploads" / f"{jid}.jpg").unlink(missing_ok=True)
-            raise HTTPException(402, "Code used up." if code else "You've used your free scares. Got a code?")
+            raise HTTPException(402, "You've used all your scares on this code." if code else
+                                "You've used your free scares. Got a code?")
         st["runs"] = st.get("runs", 0) + 1
         _save(st)
         _jobs[jid] = {"id": jid, "look": look, "status": "queued", "created": now, "charged": charged, "vkeys": vkeys,
