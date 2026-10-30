@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Scare Me: upload a selfie, get it back haunted. Qwen-Image-Edit on Comfy Cloud."
 requires-python = ">=3.10"
 license = { text = "MIT" }
-dependencies = ["requests", "Pillow>=10", "fastapi>=0.110", "uvicorn>=0.29", "python-multipart>=0.0.9"]
+dependencies = ["requests", "Pillow>=10", "fastapi>=0.110", "uvicorn>=0.29", "python-multipart>=0.0.9", "pillow-heif>=0.16"]
 
 [project.scripts]
 halloween = "halloween.server:main"

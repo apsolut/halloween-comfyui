@@ -88,15 +88,25 @@ function renderLooks() {
   }
 }
 
-// Downscale on the phone (fast upload, EXIF orientation applied, HEIC decoded by the browser where it can).
+// Downscale on the phone (fast upload, EXIF orientation applied). Falls back to <img> decoding for older
+// browsers, and to the original file (the server reads HEIC too) when the browser can't decode it.
+async function decode(file) {
+  try { return await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (e) {}
+  return await new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => res(img); img.onerror = rej; img.src = url;
+  });
+}
 async function shrink(file) {
   try {
-    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const s = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+    const bmp = await decode(file);
+    const w = bmp.naturalWidth || bmp.width, h = bmp.naturalHeight || bmp.height;
+    const s = Math.min(1, 1280 / Math.max(w, h));
     const c = document.createElement("canvas");
-    c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+    c.width = Math.round(w * s); c.height = Math.round(h * s);
     c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
-    return await new Promise((res) => c.toBlob((b) => res(b || file), "image/jpeg", 0.9));
+    const b = await new Promise((res) => c.toBlob(res, "image/jpeg", 0.9));
+    return b && b.size > 1000 ? b : file;
   } catch (e) {
     return file;
   }
@@ -104,11 +114,15 @@ async function shrink(file) {
 
 async function onFile(e) {
   const f = e.target.files && e.target.files[0];
+  e.target.value = "";  // so picking the same photo again still fires
   if (!f) return;
   err("");
   photo = await shrink(f);
-  $("preview").src = URL.createObjectURL(photo);
-  $("preview").hidden = false; $("dropEmpty").hidden = true;
+  if (photo.size > 15 * 1024 * 1024) { photo = null; ready(); return err("That photo is over 15 MB. Try a smaller one or a screenshot of it."); }
+  const canShow = photo !== f || !/hei[cf]/i.test(f.type + f.name);
+  if (canShow) $("preview").src = URL.createObjectURL(photo);
+  $("preview").hidden = !canShow; $("dropEmpty").hidden = canShow;
+  if (!canShow) $("dropEmpty").textContent = "Photo ready (no preview on this phone, it will still work).";
   ready();
   if (!look) $("looks").scrollIntoView({ behavior: "smooth", block: "center" });
 }
@@ -200,6 +214,11 @@ async function share(id, src) {
 }
 
 $("cam").onchange = onFile;
+// In-app browsers (Instagram, Facebook, LinkedIn, TikTok, Teams...) often can't open the camera from a web page.
+const inApp = /Instagram|FBAN|FBAV|LinkedInApp|TikTok|musical_ly|Line\/|Snapchat|Teams|; wv\)/i.test(navigator.userAgent);
+$("camHint").textContent = inApp ? "Camera not opening? Tap ⋯ and open this page in Safari or Chrome, or use Choose photo."
+  : "Camera not opening? Use Choose photo and take a picture from there.";
+$("camHint").hidden = false;
 $("file").onchange = onFile;
 $("scare").onclick = scare;
 $("again").onclick = () => { show(["pick", "go"]); ready(); window.scrollTo({ top: 0, behavior: "smooth" }); };

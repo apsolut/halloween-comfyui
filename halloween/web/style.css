@@ -35,6 +35,7 @@ h2 { font-size: 16px; font-weight: 800; margin: 0 0 12px; display: flex; align-i
 .drop .big { font-size: 40px; }
 .drop p { margin: 4px 16px; font-size: 14px; }
 #preview { width: 100%; max-height: 320px; object-fit: contain; display: block; }
+#preview[hidden] { display: none; }
 .row { display: flex; gap: 10px; }
 .row > * { flex: 1; }
 .btn { appearance: none; border: 0; border-radius: 14px; padding: 14px 16px; font: 700 16px Inter, sans-serif; cursor: pointer;
@@ -120,3 +121,8 @@ input#caption:focus { outline: none; border-color: var(--slime); }
   .looks { grid-template-columns: repeat(4, 1fr); }
   h1 { font-size: 96px; }
 }
+
+/* file inputs stay in the layout: some phone browsers ignore taps on a hidden (display:none) input */
+.vh { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); pointer-events: none; }
+label.btn { position: relative; }
+#camHint { margin-top: 10px; text-align: center; }

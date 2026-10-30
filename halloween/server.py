@@ -22,6 +22,12 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+try:  # HEIC/HEIF photos from iPhones and some Android phones
+    from pillow_heif import register_heif_opener
+    register_heif_opener()
+except ImportError:  # pragma: no cover
+    pass
+
 from . import comfy, workflow
 from .looks import DEFAULT, LOOKS, public
 
@@ -151,7 +157,7 @@ def _prepare(raw: bytes, dest: Path):
         im = Image.open(io.BytesIO(raw))
         im = ImageOps.exif_transpose(im).convert("RGB")
     except Exception:  # noqa: BLE001
-        raise HTTPException(400, "That file isn't a photo we can read. Try a JPG or PNG.")
+        raise HTTPException(400, "That file isn't a photo we can read. Try a JPG, PNG or HEIC.")
     if min(im.size) < 256:
         raise HTTPException(400, "That photo is too small. Use one at least 256 px wide.")
     im.thumbnail((1024, 1024))
