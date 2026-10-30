@@ -270,7 +270,10 @@ def key_check(x_comfy_key: str | None = Header(None)):
 
 @app.post("/api/scare")
 async def scare(request: Request, photo: UploadFile = File(...), look: str = Form(DEFAULT), code: str = Form(""),
+                consent: str = Form(""),
                 x_comfy_key: str | None = Header(None)):
+    if consent != "yes":
+        raise HTTPException(400, "Please confirm it's your own photo (or you have the right to use it) and that you're 18 or older.")
     if look not in LOOKS:
         raise HTTPException(400, "Unknown look.")
     raw = await photo.read(MAX_UPLOAD + 1)

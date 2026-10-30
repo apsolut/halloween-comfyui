@@ -18,7 +18,7 @@ function err(msg) {
 
 function ready() {
   const paid = mode === "free" ? cfg && cfg.free_left > 0 : mode === "code" ? $("code").value.trim() : $("key").value.trim();
-  $("scare").disabled = !(photo && look && paid);
+  $("scare").disabled = !(photo && look && paid && $("consent").checked);
 }
 
 function setMode(m) {
@@ -119,6 +119,7 @@ async function scare() {
   const fd = new FormData();
   fd.append("photo", photo, "selfie.jpg");
   fd.append("look", look);
+  fd.append("consent", $("consent").checked ? "yes" : "");
   if (mode === "code") fd.append("code", $("code").value.trim());
   const headers = mode === "key" ? { "X-Comfy-Key": $("key").value.trim() } : {};
   $("scare").disabled = true;
@@ -226,6 +227,7 @@ $("key").oninput = () => { quota(); ready(); };
 document.querySelectorAll("#access button").forEach((b) => (b.onclick = () => setMode(b.dataset.a)));
 
 $("code").value = ls("hw_code");
+$("consent").onchange = ready;
 // "Have you been nice?" in the hero fills the public code
 $("nice").onclick = async () => {
   $("code").value = "NiCE"; ls("hw_code", "NiCE");
