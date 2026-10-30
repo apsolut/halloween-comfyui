@@ -226,7 +226,7 @@ $("key").oninput = () => { quota(); ready(); };
 document.querySelectorAll("#access button").forEach((b) => (b.onclick = () => setMode(b.dataset.a)));
 
 $("code").value = ls("hw_code");
-// "Have you been NiCE?" in the hero fills the public code
+// "Have you been nice?" in the hero fills the public code
 $("nice").onclick = async () => {
   $("code").value = "NiCE"; ls("hw_code", "NiCE");
   setMode("code"); await $("codeCheck").onclick();

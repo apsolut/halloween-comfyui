@@ -36,7 +36,7 @@ IP_PER_HOUR = int(os.environ.get("HALLOWEEN_IP_PER_HOUR", "12"))
 PROXY_HOPS = int(os.environ.get("HALLOWEEN_PROXY_HOPS", "0"))
 SITE_URL = os.environ.get("HALLOWEEN_SITE_URL", "").rstrip("/")
 STAMP = os.environ.get("HALLOWEEN_STAMP", "")                          # site name in the corner of each result
-CAPTION = os.environ.get("HALLOWEEN_CAPTION", "Have you been NiCE?")   # line across the bottom of each result
+CAPTION = os.environ.get("HALLOWEEN_CAPTION", "Have you been nice?")   # line across the bottom of each result
 MAX_UPLOAD = 15 * 1024 * 1024
 COOKIE = "hw_v"
 
