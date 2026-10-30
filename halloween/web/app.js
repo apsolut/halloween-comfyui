@@ -215,7 +215,9 @@ async function share(id, src) {
 
 $("cam").onchange = onFile;
 // In-app browsers (Instagram, Facebook, LinkedIn, TikTok, Teams...) often can't open the camera from a web page.
-const inApp = /Instagram|FBAN|FBAV|LinkedInApp|TikTok|musical_ly|Line\/|Snapchat|Teams|; wv\)/i.test(navigator.userAgent);
+const UA = navigator.userAgent;
+const inApp = /Instagram|FBAN|FBAV|LinkedInApp|TikTok|musical_ly|Line\/|Snapchat|Teams|; wv\)/i.test(UA)
+  || (/iPhone|iPad|iPod/.test(UA) && !/Safari\//.test(UA));  // iOS app web views leave out the Safari token
 $("camHint").textContent = inApp ? "Camera not opening? Tap ⋯ and open this page in Safari or Chrome, or use Choose photo."
   : "Camera not opening? Use Choose photo and take a picture from there.";
 $("camHint").hidden = false;
