@@ -17,8 +17,8 @@ primary_region = "fra"
   HALLOWEEN_PROXY_HOPS = "1"         # Fly's proxy appends the client IP to X-Forwarded-For
   HALLOWEEN_TTL_MINUTES = "1440"
   HALLOWEEN_PARALLEL_JOBS = "4"
-  HALLOWEEN_STAMP = "scare-me.fly.dev"
-  HALLOWEEN_SITE_URL = "https://scare-me.fly.dev"
+  HALLOWEEN_STAMP = "halloween.apsolut.dev"
+  HALLOWEEN_SITE_URL = "https://halloween.apsolut.dev"
   PORT = "8791"
 
 [http_service]

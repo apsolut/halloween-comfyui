@@ -28,7 +28,7 @@ Settings (env vars): `HALLOWEEN_FREE_RUNS`, `HALLOWEEN_FREE_TOTAL`, `HALLOWEEN_F
 
 `fly.toml` describes the app (`scare-me`, region fra, 1 GB volume at `/data`). Secrets: `COMFY_API_KEY` and optionally `HALLOWEEN_PROMO_CODES`.
 
-The printable QR poster is in [`docs/poster.png`](docs/poster.png).
+The printable QR poster (for https://halloween.apsolut.dev) is in [`docs/poster.png`](docs/poster.png).
 
 Related: [Bullet Time](https://github.com/apsolut/bullet-time-comfyui), the same stack for one-shot bullet-time videos.
 
