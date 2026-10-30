@@ -16,8 +16,8 @@ import time
 import uuid
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
@@ -27,7 +27,8 @@ from .looks import DEFAULT, LOOKS, public
 WEB = Path(__file__).parent / "web"
 DATA = Path(os.environ.get("HALLOWEEN_DATA", "./data"))
 FREE_RUNS = int(os.environ.get("HALLOWEEN_FREE_RUNS", "3"))            # per visitor
-FREE_TOTAL = int(os.environ.get("HALLOWEEN_FREE_TOTAL", "400"))        # all visitors together, then promo codes only
+FREE_TOTAL = int(os.environ.get("HALLOWEEN_FREE_TOTAL", "31"))         # all visitors together, then codes or own key
+FREE_EPOCH = os.environ.get("HALLOWEEN_FREE_EPOCH", "1")               # change it to reset the free counters
 FLOOR_USD = float(os.environ.get("HALLOWEEN_FLOOR_USD", "15"))         # refuse new runs below this Comfy balance
 TTL_S = 60 * int(os.environ.get("HALLOWEEN_TTL_MINUTES", "1440"))
 IP_PER_HOUR = int(os.environ.get("HALLOWEEN_IP_PER_HOUR", "12"))
@@ -51,9 +52,12 @@ def _state_file() -> Path:
 
 def _load() -> dict:
     try:
-        return json.loads(_state_file().read_text())
+        st = json.loads(_state_file().read_text())
     except (OSError, ValueError):
-        return {"free_used": 0, "visitors": {}, "codes": {}, "runs": 0}
+        st = {"free_used": 0, "visitors": {}, "codes": {}, "runs": 0}
+    if st.get("epoch") != FREE_EPOCH:  # free pool reset; promo code counters are kept
+        st.update(epoch=FREE_EPOCH, free_used=0, visitors={})
+    return st
 
 
 def _save(st: dict):
@@ -169,13 +173,16 @@ def _run(jid: str):
         j["status"] = rec.get("status", j["status"])
     try:
         rec = comfy.run_workflow(workflow.build("{img}", [j["look"]]), {"img": [["img", "image"]]},
-                                 {"img": str(DATA / "uploads" / f"{jid}.jpg")}, out_dir, on_status=on)
+                                 {"img": str(DATA / "uploads" / f"{jid}.jpg")}, out_dir, key=j.pop("key", None),
+                                 on_status=on)
         if rec.get("status") != "success" or not rec["outputs"]:
             raise RuntimeError(rec.get("error") or rec.get("status"))
         _finish(Path(rec["outputs"][0]), DATA / "results" / f"{jid}.jpg")
         j["status"], j["done"] = "done", time.time()
     except Exception as e:  # noqa: BLE001
-        j["status"], j["error"] = "error", "The spirits refused. Your run was not counted, try again."
+        j["status"] = "error"
+        j["error"] = ("Comfy Cloud refused your key or ran out of credits." if j["charged"] == "own" and
+                      isinstance(e, comfy.ComfyError) else "The spirits refused. Your run was not counted, try again.")
         print(f"job {jid} failed: {e}", flush=True)
         _refund(j)
     finally:
@@ -191,7 +198,7 @@ def _refund(j: dict):
             st["free_used"] = max(0, st["free_used"] - 1)
             for vk in j.get("vkeys", []):
                 st["visitors"][vk] = max(0, st["visitors"].get(vk, 1) - 1)
-        elif k:
+        elif k and k != "own":
             st["codes"][k] = max(0, st["codes"].get(k, 1) - 1)
         _save(st)
 
@@ -218,12 +225,27 @@ def health():
 def config(request: Request, code: str = ""):
     st = _load()
     return {"looks": public(), "default": DEFAULT, "free_left": _free_left(st, _visitor(request), _client_ip(request)),
+            "free_total": FREE_TOTAL, "free_total_left": max(0, FREE_TOTAL - st["free_used"]),
             "free_per_visitor": FREE_RUNS, "code_left": _code_left(code, st) if code else None,
             "ttl_hours": TTL_S // 3600}
 
 
+@app.post("/api/key/check")
+def key_check(x_comfy_key: str | None = Header(None)):
+    """The visitor's own Comfy Cloud key: checked here, sent again with each scare, never stored or logged."""
+    key = (x_comfy_key or "").strip()
+    if not key:
+        raise HTTPException(400, "Paste your Comfy Cloud API key first.")
+    try:
+        comfy.check_key(key)
+    except comfy.ComfyError as e:
+        raise HTTPException(403, str(e))
+    return {"ok": True, "balance_usd": comfy.balance_usd(key)}
+
+
 @app.post("/api/scare")
-async def scare(request: Request, photo: UploadFile = File(...), look: str = Form(DEFAULT), code: str = Form("")):
+async def scare(request: Request, photo: UploadFile = File(...), look: str = Form(DEFAULT), code: str = Form(""),
+                x_comfy_key: str | None = Header(None)):
     if look not in LOOKS:
         raise HTTPException(400, "Unknown look.")
     raw = await photo.read(MAX_UPLOAD + 1)
@@ -236,17 +258,21 @@ async def scare(request: Request, photo: UploadFile = File(...), look: str = For
         if len(hits) >= IP_PER_HOUR:
             raise HTTPException(429, "Too many scares from your network this hour. Come back later.")
         _ip_hits[ip] = hits + [now]
-    if not _balance_ok():
+    own = (x_comfy_key or "").strip()
+    if not own and not _balance_ok():
         raise HTTPException(503, "The crypt is out of candles for today (free budget used up). Sorry!")
     jid = secrets.token_urlsafe(9)
     _prepare(raw, DATA / "uploads" / f"{jid}.jpg")
     with _lock:
         st = _load()
-        code = code.strip().upper()
+        code = "" if own else code.strip().upper()
         left = _code_left(code, st) if code else None
         if code and left is None:
+            (DATA / "uploads" / f"{jid}.jpg").unlink(missing_ok=True)
             raise HTTPException(403, "That code isn't valid.")
-        if code and left > 0:
+        if own:
+            charged, vkeys = "own", []
+        elif code and left > 0:
             charged = _h(code)
             st["codes"][charged] = st["codes"].get(charged, 0) + 1
             vkeys = []
@@ -260,7 +286,8 @@ async def scare(request: Request, photo: UploadFile = File(...), look: str = For
             raise HTTPException(402, "Code used up." if code else "You've used your free scares. Got a code?")
         st["runs"] = st.get("runs", 0) + 1
         _save(st)
-        _jobs[jid] = {"id": jid, "look": look, "status": "queued", "created": now, "charged": charged, "vkeys": vkeys}
+        _jobs[jid] = {"id": jid, "look": look, "status": "queued", "created": now, "charged": charged, "vkeys": vkeys,
+                      "key": own or None}
     threading.Thread(target=_run, args=(jid,), daemon=True).start()
     threading.Thread(target=_sweep, daemon=True).start()
     return {"id": jid}
@@ -297,6 +324,20 @@ def share(jid: str, request: Request):
     base = SITE_URL or str(request.base_url).rstrip("/")
     html = (WEB / "share.html").read_text().replace("{{IMG}}", f"{base}/r/{jid}.jpg").replace("{{URL}}", f"{base}/s/{jid}")
     return HTMLResponse(html.replace("{{BASE}}", base))
+
+
+@app.get("/robots.txt", response_class=PlainTextResponse)
+def robots(request: Request):
+    base = SITE_URL or str(request.base_url).rstrip("/")
+    return f"User-agent: *\nAllow: /\nDisallow: /r/\nDisallow: /s/\nDisallow: /api/\nSitemap: {base}/sitemap.xml\n"
+
+
+@app.get("/sitemap.xml")
+def sitemap(request: Request):
+    base = SITE_URL or str(request.base_url).rstrip("/")
+    xml = ('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+           f"<url><loc>{base}/</loc><changefreq>daily</changefreq></url></urlset>")
+    return Response(xml, media_type="application/xml")
 
 
 @app.get("/", response_class=HTMLResponse)

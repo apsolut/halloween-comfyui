@@ -2,20 +2,42 @@
 const $ = (id) => document.getElementById(id);
 const MSGS = ["Summoning…", "Lighting the candles…", "Digging you up…", "Something is waking…",
   "Don't look behind you…", "Sharpening fangs…", "Almost dead…", "The mirror is cracking…"];
-let photo = null, look = null, cfg = null, timer = null;
+const HIST_KEY = "hw_hist";
+let photo = null, look = null, cfg = null, timer = null, mode = "free";
+
+function ls(k, v) {
+  try { if (v === undefined) return localStorage.getItem(k) || ""; v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {}
+  return "";
+}
+const plural = (n) => `${n} scare${n === 1 ? "" : "s"}`;
 
 function err(msg) {
   $("err").textContent = msg; $("err").hidden = !msg;
   if (msg) $("err").scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
-function ready() { $("scare").disabled = !(photo && look); }
+function ready() {
+  const paid = mode === "free" ? cfg && cfg.free_left > 0 : mode === "code" ? $("code").value.trim() : $("key").value.trim();
+  $("scare").disabled = !(photo && look && paid);
+}
+
+function setMode(m) {
+  mode = m; ls("hw_mode", m);
+  document.querySelectorAll("#access button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.a === m)));
+  document.querySelectorAll(".pane").forEach((p) => (p.hidden = p.dataset.p !== m));
+  quota(); ready();
+}
 
 function quota() {
-  const code = $("code").value.trim();
-  if (code && cfg.code_left != null) $("quota").textContent = `Code: ${cfg.code_left} scare${cfg.code_left === 1 ? "" : "s"} left`;
-  else $("quota").textContent = cfg.free_left > 0 ? `${cfg.free_left} free scare${cfg.free_left === 1 ? "" : "s"} left` : "No free scares left. Enter a code below.";
-  if (!code && cfg.free_left <= 0) $("codeBox").open = true;
+  if (!cfg) return;
+  $("poolLeft").textContent = cfg.free_total_left;
+  $("poolTotal").textContent = cfg.free_total;
+  $("poolBar").style.width = (100 * cfg.free_total_left / Math.max(1, cfg.free_total)) + "%";
+  $("freeMine").textContent = cfg.free_total_left <= 0 ? "All free scares are gone. Use a code or your own Comfy key."
+    : cfg.free_left > 0 ? `Up to ${cfg.free_per_visitor} per person. You have ${cfg.free_left} left.` : "You've had your free scares. Use a code or your own Comfy key.";
+  $("quota").textContent = mode === "free" ? ""
+    : mode === "code" ? (cfg.code_left != null ? `Code: ${plural(cfg.code_left)} left` : "")
+    : $("key").value.trim() ? "Runs on your Comfy Cloud credits" : "";
 }
 
 async function loadCfg() {
@@ -23,8 +45,26 @@ async function loadCfg() {
   const r = await fetch("/api/config" + (code ? "?code=" + encodeURIComponent(code) : ""));
   cfg = await r.json();
   $("ttl").textContent = cfg.ttl_hours;
-  quota();
+  quota(); ready();
   return cfg;
+}
+
+// History: this device only, results live on the server for ttl_hours
+function histGet() {
+  try { return JSON.parse(ls(HIST_KEY) || "[]").filter((h) => Date.now() - h.at < (cfg ? cfg.ttl_hours : 24) * 3600e3); } catch (e) { return []; }
+}
+function histAdd(id, lk) { ls(HIST_KEY, JSON.stringify([{ id, look: lk, at: Date.now() }, ...histGet().filter((h) => h.id !== id)].slice(0, 12))); histShow(); }
+function histShow() {
+  const list = histGet();
+  $("hist").hidden = !list.length;
+  $("histList").innerHTML = "";
+  for (const h of list) {
+    const a = document.createElement("a");
+    a.href = "/s/" + h.id; a.title = h.look;
+    a.style.backgroundImage = `url(/r/${h.id}.jpg)`;
+    a.onclick = (e) => { e.preventDefault(); done(h.id, `/r/${h.id}.jpg`, true); };
+    $("histList").appendChild(a);
+  }
 }
 
 function renderLooks() {
@@ -79,11 +119,12 @@ async function scare() {
   const fd = new FormData();
   fd.append("photo", photo, "selfie.jpg");
   fd.append("look", look);
-  fd.append("code", $("code").value.trim());
+  if (mode === "code") fd.append("code", $("code").value.trim());
+  const headers = mode === "key" ? { "X-Comfy-Key": $("key").value.trim() } : {};
   $("scare").disabled = true;
   let r;
   try {
-    r = await fetch("/api/scare", { method: "POST", body: fd });
+    r = await fetch("/api/scare", { method: "POST", body: fd, headers });
   } catch (e) {
     $("scare").disabled = false;
     return err("Couldn't reach the server. Check your connection and try again.");
@@ -91,7 +132,7 @@ async function scare() {
   const body = await r.json().catch(() => ({}));
   if (!r.ok) {
     $("scare").disabled = false;
-    if (r.status === 402) $("codeBox").open = true;
+    if (r.status === 402 && mode === "free") setMode("code");
     return err(body.detail || "Something went wrong.");
   }
   show(["wait"]);
@@ -103,17 +144,17 @@ async function scare() {
     $("elapsed").textContent = Math.round((Date.now() - t0) / 1000);
     if (++i % 4 === 0) $("waitMsg").textContent = MSGS[(i / 4) % MSGS.length];
   }, 1000);
-  poll(body.id);
+  poll(body.id, look);
 }
 
-async function poll(id) {
+async function poll(id, lk) {
   let j;
   try {
     j = await (await fetch("/api/job/" + id)).json();
   } catch (e) {
-    return setTimeout(() => poll(id), 3000);
+    return setTimeout(() => poll(id, lk), 3000);
   }
-  if (j.status === "done") return done(id, j.image);
+  if (j.status === "done") { histAdd(id, lk); return done(id, j.image); }
   if (j.status === "error" || !j.status) {
     clearInterval(timer);
     show(["pick", "go"]);
@@ -121,15 +162,17 @@ async function poll(id) {
     ready();
     return err(j.error || j.detail || "That one got away. Try again.");
   }
-  setTimeout(() => poll(id), 2500);
+  setTimeout(() => poll(id, lk), 2500);
 }
 
-function done(id, src) {
+function done(id, src, quiet) {
   clearInterval(timer);
   $("out").src = src;
   $("save").href = src;
   $("shareBtn").onclick = () => share(id, src);
   show(["result"]);
+  $("shareBtn").textContent = "Share";
+  if (quiet) return window.scrollTo({ top: 0, behavior: "smooth" });
   document.body.classList.add("shake");
   setTimeout(() => document.body.classList.remove("shake"), 600);
   if (navigator.vibrate) navigator.vibrate([80, 40, 160]);
@@ -156,15 +199,41 @@ $("file").onchange = onFile;
 $("scare").onclick = scare;
 $("again").onclick = () => { show(["pick", "go"]); ready(); window.scrollTo({ top: 0, behavior: "smooth" }); };
 $("codeCheck").onclick = async () => {
+  ls("hw_code", $("code").value.trim());
   await loadCfg();
-  $("codeMsg").textContent = cfg.code_left == null ? "That code isn't valid." : `${cfg.code_left} scares left on this code.`;
+  const m = $("codeMsg");
+  m.className = "meta " + (cfg.code_left ? "ok" : "bad");
+  m.textContent = cfg.code_left == null ? "That code isn't valid." : cfg.code_left ? `${plural(cfg.code_left)} left on this code.` : "This code is used up.";
 };
+$("code").oninput = () => { ready(); };
+$("keyCheck").onclick = async () => {
+  const k = $("key").value.trim(), m = $("keyMsg");
+  if (!k) return;
+  m.className = "meta"; m.textContent = "Checking…";
+  try {
+    const r = await fetch("/api/key/check", { method: "POST", headers: { "X-Comfy-Key": k } });
+    const b = await r.json();
+    if (!r.ok) throw new Error(b.detail || "Key rejected");
+    ls("hw_key", k);
+    m.className = "meta ok";
+    m.textContent = "Key works" + (b.balance_usd != null ? `, balance $${b.balance_usd.toFixed(2)}` : "") + ". Saved in this browser only.";
+  } catch (e) {
+    m.className = "meta bad"; m.textContent = e.message;
+  }
+  quota(); ready();
+};
+$("key").oninput = () => { quota(); ready(); };
+document.querySelectorAll("#access button").forEach((b) => (b.onclick = () => setMode(b.dataset.a)));
 
-try { $("code").value = localStorage.getItem("hw_code") || ""; } catch (e) {}
-$("code").onchange = () => { try { localStorage.setItem("hw_code", $("code").value.trim()); } catch (e) {} };
+$("code").value = ls("hw_code");
+$("key").value = ls("hw_key");
 
 loadCfg().then(() => {
   renderLooks();
+  histShow();
+  const saved = ls("hw_mode");
+  setMode(saved === "key" && $("key").value ? "key" : saved === "code" && $("code").value ? "code"
+    : cfg.free_left > 0 ? "free" : $("key").value ? "key" : "code");
   const b = document.querySelector(`.look`);
   if (b) b.click();
 }).catch(() => err("The server is asleep. Refresh in a moment."));
