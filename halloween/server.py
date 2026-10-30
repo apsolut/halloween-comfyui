@@ -35,7 +35,8 @@ TTL_S = 60 * int(os.environ.get("HALLOWEEN_TTL_MINUTES", "1440"))
 IP_PER_HOUR = int(os.environ.get("HALLOWEEN_IP_PER_HOUR", "12"))
 PROXY_HOPS = int(os.environ.get("HALLOWEEN_PROXY_HOPS", "0"))
 SITE_URL = os.environ.get("HALLOWEEN_SITE_URL", "").rstrip("/")
-STAMP = os.environ.get("HALLOWEEN_STAMP", "")                          # text burned into the corner of each result
+STAMP = os.environ.get("HALLOWEEN_STAMP", "")                          # site name in the corner of each result
+CAPTION = os.environ.get("HALLOWEEN_CAPTION", "Have you been NiCE?")   # line across the bottom of each result
 MAX_UPLOAD = 15 * 1024 * 1024
 COOKIE = "hw_v"
 
@@ -157,15 +158,30 @@ def _font(size: int):
 
 
 def _finish(src: Path, dest: Path):
+    """Bottom band: the caption on the left (the word NiCE in green), the site on the right."""
     im = Image.open(src).convert("RGB")
-    if STAMP:
-        d = ImageDraw.Draw(im, "RGBA")
-        f = _font(max(14, im.width // 40))
-        x0, y0, x1, y1 = d.textbbox((0, 0), STAMP, font=f)
-        pad = im.width // 60
-        x, y = im.width - (x1 - x0) - pad * 2, im.height - (y1 - y0) - pad * 2
-        d.rounded_rectangle((x - pad, y - pad, im.width - pad, im.height - pad), radius=pad, fill=(0, 0, 0, 140))
-        d.text((x, y - y0), STAMP, font=f, fill=(36, 223, 165, 255))
+    if CAPTION or STAMP:
+        W, H = im.size
+        band = max(48, H // 11)
+        shade = Image.new("L", (1, band))
+        for y in range(band):
+            shade.putpixel((0, y), int(200 * (y / band) ** 1.4))
+        im.paste(Image.new("RGB", (W, band), (5, 4, 8)), (0, H - band), shade.resize((W, band)))
+        d = ImageDraw.Draw(im)
+        pad = W // 28
+        if CAPTION:
+            f = _font(max(16, W // 19))
+            x, y = pad, H - pad - d.textbbox((0, 0), CAPTION, font=f)[3]
+            for i, word in enumerate(CAPTION.split(" ")):
+                text = word if i == 0 else " " + word
+                green = word.strip("?!.,") == "NiCE"
+                d.text((x + 2, y + 2), text, font=f, fill=(0, 0, 0))
+                d.text((x, y), text, font=f, fill=(36, 223, 165) if green else (244, 239, 230))
+                x += d.textlength(text, font=f)
+        if STAMP:
+            f = _font(max(11, W // 46))
+            w = d.textlength(STAMP, font=f)
+            d.text((W - pad - w, H - pad - d.textbbox((0, 0), STAMP, font=f)[3]), STAMP, font=f, fill=(170, 160, 180))
     dest.parent.mkdir(parents=True, exist_ok=True)
     im.save(dest, "JPEG", quality=90)
 

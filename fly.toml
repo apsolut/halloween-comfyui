@@ -12,6 +12,7 @@ primary_region = "fra"
   HALLOWEEN_FREE_RUNS = "3"          # free scares per visitor (cookie and IP)
   HALLOWEEN_FREE_TOTAL = "31"        # free scares for everyone together, then codes or own key
   HALLOWEEN_FREE_EPOCH = "2"         # change to reset the free counters
+  HALLOWEEN_CAPTION = "Have you been NiCE?"  # line across the bottom of every result
   HALLOWEEN_OWN_KEY = "0"            # hide "bring your own Comfy key"
   HALLOWEEN_PUBLIC_CODES = "NiCE:600" # codes meant to be shared (case-sensitive); private ones go in the secret
   HALLOWEEN_FLOOR_USD = "15"         # stop all runs below this Comfy Cloud balance
