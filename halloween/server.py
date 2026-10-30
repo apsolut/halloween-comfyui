@@ -329,7 +329,7 @@ def share(jid: str, request: Request):
 @app.get("/robots.txt", response_class=PlainTextResponse)
 def robots(request: Request):
     base = SITE_URL or str(request.base_url).rstrip("/")
-    return f"User-agent: *\nAllow: /\nDisallow: /r/\nDisallow: /s/\nDisallow: /api/\nSitemap: {base}/sitemap.xml\n"
+    return f"User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: {base}/sitemap.xml\n"
 
 
 @app.get("/sitemap.xml")
