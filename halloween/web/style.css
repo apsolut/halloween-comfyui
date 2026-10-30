@@ -41,7 +41,8 @@ h2 { font-size: 16px; font-weight: 800; margin: 0 0 12px; display: flex; align-i
 .btn { appearance: none; border: 0; border-radius: 14px; padding: 14px 16px; font: 700 16px Inter, sans-serif; cursor: pointer;
   text-align: center; text-decoration: none; display: inline-block; color: var(--text); }
 .btn.primary { background: var(--pumpkin); color: #140700; width: 100%; font-size: 18px; box-shadow: 0 6px 24px rgba(255, 106, 19, .35); }
-.btn.primary:disabled { opacity: .35; box-shadow: none; cursor: not-allowed; }
+.btn.primary:disabled, .btn.primary.off { opacity: .4; box-shadow: none; }
+.btn.primary:disabled { cursor: wait; }
 .btn.ghost { background: #1c1722; border: 1px solid var(--line); }
 .btn.small { padding: 10px 12px; font-size: 14px; flex: 0 0 auto; }
 .btn.wide { width: 100%; margin-top: 10px; }
@@ -126,3 +127,7 @@ input#caption:focus { outline: none; border-color: var(--slime); }
 .vh { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); pointer-events: none; }
 label.btn { position: relative; }
 #camHint { margin-top: 10px; text-align: center; }
+.why { text-align: center; color: var(--pumpkin); margin: 8px 0 0; min-height: 1em; font-weight: 600; }
+.why:empty { display: none; }
+.why.nudge { animation: nudge .45s; }
+@keyframes nudge { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }

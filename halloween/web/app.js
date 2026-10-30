@@ -17,9 +17,22 @@ function err(msg) {
   if (msg) $("err").scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
+// What still stops a scare, in words; "" when ready. The button stays tappable and says why instead of going dead.
+function why() {
+  if (!photo) return "Take a selfie or choose a photo first.";
+  if (!look) return "Pick a look first.";
+  if (mode === "free" && !(cfg && cfg.free_left > 0))
+    return cfg && cfg.free_total_left <= 0 ? "All free scares are gone. Use a code." : "You've used your free scares. Tap again to use a code.";
+  if (mode === "code" && !$("code").value.trim()) return "Enter a code first.";
+  if (mode === "key" && !$("key").value.trim()) return "Paste your key first.";
+  if (!$("consent").checked) return "Tick the box above to confirm it's your photo and you're 18+.";
+  return "";
+}
 function ready() {
-  const paid = mode === "free" ? cfg && cfg.free_left > 0 : mode === "code" ? $("code").value.trim() : $("key").value.trim();
-  $("scare").disabled = !(photo && look && paid && $("consent").checked);
+  const w = why();
+  $("scare").classList.toggle("off", !!w);
+  $("scare").disabled = false;
+  $("why").textContent = w;
 }
 
 function setMode(m) {
@@ -132,6 +145,13 @@ function show(which) {
 }
 
 async function scare() {
+  const w = why();
+  if (w) {
+    if (mode === "free" && photo && look && !(cfg && cfg.free_left > 0)) setMode("code");
+    const el = $("why");
+    el.classList.remove("nudge"); void el.offsetWidth; el.classList.add("nudge");
+    return;
+  }
   err("");
   const fd = new FormData();
   fd.append("photo", photo, "selfie.jpg");
