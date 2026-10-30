@@ -23,7 +23,7 @@ function why() {
   if (!photo) return "Take a selfie or choose a photo first.";
   if (!look) return "Pick a look first.";
   if (mode === "free" && !(cfg && cfg.free_left > 0))
-    return cfg && cfg.free_total_left <= 0 ? "All free scares are gone. Use a code." : "You've used your free scares. Tap to use a code.";
+    return cfg && cfg.free_total_left <= 0 ? "All free scares are gone. Use a code." : "You've used your free scares. Use a code or request more above.";
   if (mode === "code" && !$("code").value.trim()) return "Enter a code first.";
   if (mode === "key" && !$("key").value.trim()) return "Paste your key first.";
   if (!$("consent").checked) return "Tick the box above to confirm it's your photo and you're 18+.";
@@ -151,7 +151,7 @@ function show(which) {
 async function scare() {
   const w = why();
   if (w) {
-    if (mode === "free" && photo && look && !(cfg && cfg.free_left > 0)) setMode("code");
+    if (mode === "free" && photo && look && !(cfg && cfg.free_left > 0) && $("code").value.trim()) setMode("code");
     const el = $("why");
     el.classList.remove("nudge"); void el.offsetWidth; el.classList.add("nudge");
     return;
@@ -175,7 +175,7 @@ async function scare() {
   const body = await r.json().catch(() => ({}));
   if (!r.ok) {
     $("scare").disabled = false;
-    if (r.status === 402 && mode === "free") setMode("code");
+    if (r.status === 402 && mode === "free") { await loadCfg(); if ($("code").value.trim()) setMode("code"); }
     return err(body.detail || "Something went wrong.");
   }
   show(["wait"]);
@@ -297,7 +297,7 @@ loadCfg().then(() => {
   histShow();
   const saved = ls("hw_mode");
   setMode(saved === "key" && $("key").value ? "key" : saved === "code" && $("code").value ? "code"
-    : cfg.free_left > 0 ? "free" : $("key").value ? "key" : "code");
+    : cfg.free_left > 0 || !$("code").value ? "free" : "code");  // out of free and no code yet: stay on Free so the red note shows
   const b = document.querySelector(`.look`);
   if (b) b.click();
 }).catch(() => err("The server is asleep. Refresh in a moment."));
